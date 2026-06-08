@@ -26,6 +26,11 @@ Example::
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
 
 class BufferState:
     """Well-known buffer state constants."""
@@ -58,12 +63,20 @@ class AgentOutputBuffer:
     def push(self, chunk: str) -> AgentOutputBuffer:
         """Append *chunk* to the buffer.
 
+        Args:
+            chunk: A string chunk of streamed output.
+
         Raises:
+            TypeError: If *chunk* is not a ``str``.
             RuntimeError: If the buffer is already in the DONE state.
 
         Returns:
             ``self`` for chaining.
         """
+        if not isinstance(chunk, str):
+            raise TypeError(
+                f"chunk must be a str, got {type(chunk).__name__}"
+            )
         if self._state == BufferState.DONE:
             raise RuntimeError(
                 "Cannot push to a finished buffer; call reset() first"
@@ -72,12 +85,29 @@ class AgentOutputBuffer:
         self._state = BufferState.STREAMING
         return self
 
-    def push_all(self, chunks: list[str]) -> AgentOutputBuffer:
-        """Append multiple chunks.
+    def push_all(self, chunks: Iterable[str]) -> AgentOutputBuffer:
+        """Append multiple chunks from any iterable of strings.
+
+        Passing a bare ``str`` is rejected, since iterating a string yields
+        individual characters — almost always a mistake. Use :meth:`push`
+        for a single string chunk.
+
+        Args:
+            chunks: An iterable of string chunks.
+
+        Raises:
+            TypeError: If *chunks* is a ``str``, or any element is not a
+                ``str`` (the latter raised by :meth:`push`).
+            RuntimeError: If the buffer is already in the DONE state.
 
         Returns:
             ``self`` for chaining.
         """
+        if isinstance(chunks, str):
+            raise TypeError(
+                "push_all() expects an iterable of strings, not a single str; "
+                "use push() for one chunk"
+            )
         for chunk in chunks:
             self.push(chunk)
         return self
